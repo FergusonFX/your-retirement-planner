@@ -707,6 +707,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
       </div>
       <p class="note"><b>Not sure what to use for inflation?</b> Check the <a href="https://fred.stlouisfed.org/series/T10YIE" target="_blank" rel="noopener">market's 10-year inflation forecast</a> (the number at the top of the page) and add a little cushion. 2.5–3% is common for a long plan. <a href="https://www.bls.gov/cpi/" target="_blank" rel="noopener">Today's CPI</a> (the "All items" bar, last 12 months) shows how fast prices are rising right now. If it's well above the forecast, try the stagflation test below instead of raising this number for the whole plan.</p>
       <h3>Stress tests</h3>
+      <p class="note" style="margin-top:-4px">One at a time: checking one unchecks the others.</p>
       <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="stOn"> Include a period of high inflation and weak markets</label>
       <div class="grid3 stopt" style="margin-top:8px">
         <label class="f">Starts at age<input id="stStart" type="number"></label>
@@ -994,6 +995,8 @@ function fromSaved(o){
   if(o && o.spouse===undefined){ const j=(o.ss&&o.ss.j)||{}; o.spouse = (+o.jSave>0) || Object.values(j).some(v=>+v>0); }
   // Rental sale is now a checkbox: on if a sale age was set
   if(o && o.rental && o.rental.sellOn===undefined) o.rental.sellOn = o.rental.sell!=null && o.rental.sell!=="";
+  // Older saved plans could have several stress tests checked: keep only the first
+  if(o) ["stress","badStart","lostDecade"].filter(k=>o[k] && o[k].on).slice(1).forEach(k=>o[k].on=false);
   return Object.assign(clone(DEFAULTS), o);
 }
 function save(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(S)); }catch(e){} }
@@ -1091,10 +1094,14 @@ function fillSimple(){
   for(const [id,get,,money] of simple){ const el=$(id); const v=get(); el.value = money ? (v?Math.round(v).toLocaleString("en-US"):"0") : v; }
 }
 function bindSimple(){
-  $("stOn").addEventListener("change",e=>{ S.stress.on=e.target.checked; stressUI(); changed(); });
-  $("bsOn").addEventListener("change",e=>{ S.badStart.on=e.target.checked; badStartUI(); changed(); });
+  // Only one stress test at a time, so they never stack: checking one unchecks the others
+  const oneStress=key=>{ if(!S[key].on) return;
+    for(const [k,id] of [["stress","stOn"],["badStart","bsOn"],["lostDecade","ldOn"]]) if(k!==key){ S[k].on=false; $(id).checked=false; }
+    stressUI(); badStartUI(); lostDecadeUI(); };
+  $("stOn").addEventListener("change",e=>{ S.stress.on=e.target.checked; oneStress("stress"); stressUI(); changed(); });
+  $("bsOn").addEventListener("change",e=>{ S.badStart.on=e.target.checked; oneStress("badStart"); badStartUI(); changed(); });
   $("rbOn").addEventListener("change",e=>{ S.badStart.rebound=e.target.checked; badStartUI(); changed(); });
-  $("ldOn").addEventListener("change",e=>{ S.lostDecade.on=e.target.checked; lostDecadeUI(); changed(); });
+  $("ldOn").addEventListener("change",e=>{ S.lostDecade.on=e.target.checked; oneStress("lostDecade"); lostDecadeUI(); changed(); });
   $("cfOn").addEventListener("change",e=>{ cashCfg().on=e.target.checked; cashFirstUI(); changed(); });
   // Only one guardrail at a time: checking one unchecks the other
   $("gOn").addEventListener("change",e=>{ S.guard.on=e.target.checked; if(S.guard.on){ S.guard.raiseOn=false; $("gRaiseOn").checked=false; } changed(); });
