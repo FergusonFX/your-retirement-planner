@@ -179,6 +179,8 @@ input.linked{color:var(--accent);font-weight:600;border-color:var(--accent)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-2);margin:4px 0 6px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.wd1do{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:15px;font-weight:600}
+.wd1do:empty{display:none}
 .tabs{display:flex;gap:4px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:3px;width:max-content;margin-bottom:10px}
 .tab{font:inherit;font-size:13px;border:0;background:transparent;color:var(--text-2);padding:5px 12px;border-radius:6px;cursor:pointer}
 .tab[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:600}
@@ -615,10 +617,24 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
     <div class="body">
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" id="tabYear" aria-selected="true">Year by year</button>
-        <button class="tab" role="tab" id="tabWd" aria-selected="false">Withdrawal plan</button>
+        <button class="tab" role="tab" id="tabWd1" aria-selected="false">Withdraw Plan 1</button>
+        <button class="tab" role="tab" id="tabWd" aria-selected="false">Withdraw Plan 2</button>
       </div>
       <div id="yearView" class="scroll"><table class="tbl" id="yearTbl"></table></div>
+      <div id="wd1View" style="display:none">
+        <p style="margin:0 0 10px;font-size:14px"><b>Rebalancing plan:</b> take the money from whatever is above its target, so your mix stays close to where you set it.</p>
+        <div class="row" style="align-items:end;gap:14px">
+          <label class="f" style="width:120px">Plan for age<input id="wd1Age" type="number"></label>
+          <div id="wd1Need" style="flex:1;min-width:220px;font-size:14px"></div>
+        </div>
+        <div id="wd1Do" class="wd1do"></div>
+        <div class="scroll" style="margin-top:10px"><table class="tbl" id="wd1Tbl"></table></div>
+        <div id="wd1Warn"></div>
+        <p class="note">The money comes from the groups above their target, in proportion to how far above they are. Nothing is bought. Update your holdings, then check again next year. Change the targets on the Holdings by group tab of the Your Money page. Amounts are in today's dollars, with that year's dollars in (parentheses). This page names groups, not accounts: which account to use is a tax question.</p>
+        <p class="note">The normal success rate (stress test box for Plan 2 unchecked) already assumes your mix stays steady every year, which is close to this plan. It uses the investment mix on the Monte Carlo page, so keep that in line with your targets.</p>
+      </div>
       <div id="wdView" style="display:none">
+        <p style="margin:0 0 10px;font-size:14px"><b>Market plan:</b> how stocks did over the past year decides where the money comes from, with cash and bonds refilled in up years.</p>
         <div class="row" style="align-items:end;gap:14px">
           <label class="f" style="width:120px">Plan for age<input id="wdAge" type="number"></label>
           <div id="wdNeed" style="flex:1;min-width:220px;font-size:14px"></div>
@@ -704,8 +720,13 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
       <label class="row" style="gap:6px;font-size:13px;margin-top:10px"><input type="checkbox" id="bsOn"> Bad markets in the first years of retirement</label>
       <div class="grid3 bsopt" style="margin-top:8px">
         <label class="f">Lasts (years)<input id="bsYears" type="number" min="1" max="15"></label>
-        <label class="f">Stocks avg %<input id="bsS" type="number" step="0.5"></label>
+        <label class="f" title="The average fall in each bad year. Every run's stocks go down those years, by a random amount from 0 to twice this.">Stocks avg % (always down)<input id="bsS" type="number" step="0.5" max="0"></label>
         <label class="f">Bonds avg %<input id="bsB" type="number" step="0.5"></label>
+      </div>
+      <label class="row bsopt" style="gap:6px;font-size:13px;margin-top:8px"><input type="checkbox" id="rbOn"> Bounce back after the bad years</label>
+      <div class="grid3 rbopt" style="margin-top:8px">
+        <label class="f">Lasts (years)<input id="rbYears" type="number" min="1" max="10"></label>
+        <label class="f">Stocks avg %<input id="rbS" type="number" step="0.5"></label>
       </div>
       <p class="note bsopt" id="bsNote"></p>
       <label class="row" style="gap:6px;font-size:13px;margin-top:10px"><input type="checkbox" id="ldOn"> Lost decade: replay US markets from 2000 to 2009</label>
@@ -713,6 +734,10 @@ footer{max-width:1280px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
         <label class="f">Starts at age<input id="ldStart" type="number"></label>
       </div>
       <p class="note ldopt" id="ldNote"></p>
+      <div class="cfbox" style="margin-top:14px;border-top:1px solid var(--grid);padding-top:10px">
+        <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="cfOn"> Withdraw using Withdraw Plan 2 (market plan)</label>
+        <p class="note cfopt" id="cfNote"></p>
+      </div>
     </div>
   </details>
 </section>
@@ -745,10 +770,14 @@ const DEFAULTS = {
   market:{sMean:9.2,sSd:17,bMean:4.6,bSd:6,cMean:3.0,cSd:1,rho:0.1,fee:0.15,infl:2.5,sims:5000,target:85},
   // Stagflation: during these years, inflation and average returns (before inflation) are replaced
   stress:{on:false,start:65,years:10,infl:10,sMean:6,bMean:4,cMean:8},
-  // Bad start: weak average returns (before inflation) for the first years of retirement. Swings stay the same.
-  badStart:{on:false,years:5,sMean:-2,bMean:3},
+  // Bad start: stocks fall every year (before inflation) for the first years of retirement, by a random amount
+  // averaging sMean (so between 0 and twice it). Bonds are random around bMean.
+  // rebound (optional): the following rbYears have stocks averaging rbMean, with the usual swings
+  badStart:{on:false,years:2,sMean:-15,bMean:3,down:true,rebound:false,rbYears:2,rbMean:20},
   // Lost decade: every simulation replays 2000–2009 returns, in order, starting at this age (null = retirement age)
   lostDecade:{on:false,start:null},
+  // Simulate withdrawals the way the Withdrawal plan says (down, flat or up columns, plus the Up-year refill)
+  cashFirst:{on:false},
   ss:{pClaim:67,jClaim:67,adj:100,p:SS_P,j:SS_J},
   // DST bought with a 1031 exchange of the rental: off to start
   dst:{on:false,age:65,income:0,grow:1.5},
@@ -843,18 +872,19 @@ function examplePlan(){
     {id:"ex401p",name:"Your 401(k)",type:"Traditional",bal:470000},
     {id:"ex401s",name:"Spouse's 401(k)",type:"Traditional",bal:210000},
     {id:"exroth",name:"Roth IRAs",type:"Roth",bal:90000},
-    {id:"exbrk",name:"Brokerage account",type:"Brokerage",bal:120000},
-    {id:"excash",name:"Cash savings",type:"Cash",bal:110000}];
+    {id:"exbrk",name:"Brokerage account",type:"Brokerage",bal:130000},
+    {id:"excash",name:"Cash savings",type:"Cash",bal:100000}];
   const nm=Object.fromEntries(E.accounts.map(a=>[a.id,a.name]));
   const h=(aid,tick,desc,amt,group)=>({acct:nm[aid],aid,tick,desc,amt,group});
-  const VTI="Vanguard Total Stock Market ETF", SCHD="Schwab U.S. Dividend Equity ETF", BND="Vanguard Total Bond Market ETF";
+  const VTI="Vanguard Total Stock Market ETF", SCHD="Schwab U.S. Dividend Equity ETF", BND="Vanguard Total Bond Market ETF", QQQM="Invesco Nasdaq 100 ETF (growth)";
+  // Groups match the default targets: Foundational 40, Dividends 20, Growth 15, Bonds 15, Cash 10
   E.holdings=[
-    h("ex401p","VTI",VTI,211500,"Foundational"), h("ex401p","SCHD",SCHD,70500,"Dividends"), h("ex401p","BND",BND,188000,"Bonds"),
-    h("ex401s","VTI",VTI,105000,"Foundational"), h("ex401s","BND",BND,105000,"Bonds"),
-    h("exroth","QQQM","Invesco Nasdaq 100 ETF (growth)",90000,"Growth"),
-    h("exbrk","SCHD",SCHD,60000,"Dividends"), h("exbrk","VTI",VTI,60000,"Foundational"),
-    h("excash","Cash","High-yield savings or money market",110000,"Cash")];
-  E.alloc={stocks:60,bonds:29,cash:11};  // matches the holdings above
+    h("ex401p","VTI",VTI,210000,"Foundational"), h("ex401p","SCHD",SCHD,100000,"Dividends"), h("ex401p","QQQM",QQQM,60000,"Growth"), h("ex401p","BND",BND,100000,"Bonds"),
+    h("ex401s","VTI",VTI,120000,"Foundational"), h("ex401s","SCHD",SCHD,40000,"Dividends"), h("ex401s","BND",BND,50000,"Bonds"),
+    h("exroth","QQQM",QQQM,90000,"Growth"),
+    h("exbrk","SCHD",SCHD,60000,"Dividends"), h("exbrk","VTI",VTI,70000,"Foundational"),
+    h("excash","Cash","High-yield savings or money market",100000,"Cash")];
+  E.alloc={stocks:75,bonds:15,cash:10};  // matches the holdings above
   E.ss={pClaim:67,jClaim:67,adj:100,
     p:{62:2380,63:2550,64:2720,65:2950,66:3170,67:3400,68:3670,69:3940,70:4220},
     j:{62:1400,63:1500,64:1600,65:1730,66:1870,67:2000,68:2160,69:2320,70:2480}};
@@ -943,6 +973,9 @@ function fromSaved(o){
   // Version 9: guardrails are two optional switches, both off to start
   if(o && (o.ver||1)<9){ o.guard={on:false,cut:+(o.guard&&o.guard.cut)||10,raiseOn:false,raise:+(o.guard&&o.guard.raise)||10}; o.ver=9; }
   if(o && o.guard) o.guard=Object.assign(clone(DEFAULTS.guard), o.guard);
+  // Bad first years became "always down": the old -2% average would now be almost no fall, so move it to -15% (once)
+  if(o && o.badStart && !o.badStart.down){ if(+o.badStart.sMean===-2) o.badStart.sMean=-15; if(+o.badStart.years===5) o.badStart.years=2; o.badStart.down=true; }
+  if(o && o.badStart) o.badStart=Object.assign(clone(DEFAULTS.badStart), o.badStart);
   // Withdrawal plan saved before the refill step existed
   if(o && o.wd){ if(o.wd.years==null) o.wd.years=2; if(o.wd.have===undefined) o.wd.have=null; }
   if(o && o.tax) o.tax=Object.assign(clone(DEFAULTS.tax), o.tax);
@@ -980,8 +1013,9 @@ const simple = [
   ["retireAge",()=>S.retireAge,v=>{ S.retireAge=num(v); retireChanged(); }],
   ["jRetire",()=>S.jRetire,v=>{ S.jRetire=num(v); retireChanged(); }],
   ["workPay",()=>S.workPay,v=>S.workPay=num(v),true],
-  ["wdAge",()=>S.wd.age,v=>{ S.wd.age=num(v); wdRender(); }],
-  ["wdYears",()=>S.wd.years,v=>{ S.wd.years=num(v); wdRender(); }],
+  ["wdAge",()=>S.wd.age,v=>{ S.wd.age=num(v); wdRender(); wd1Render(); }],
+  ["wd1Age",()=>S.wd.age,v=>{ S.wd.age=num(v); $("wdAge").value=S.wd.age; wdRender(); wd1Render(); }],
+  ["wdYears",()=>S.wd.years,v=>{ S.wd.years=num(v); wdRender(); cashFirstUI(); }],
   ["endAge",()=>S.endAge,v=>{ S.endAge=num(v); syncLinkedEnds(); renderTables(); }],
   ["jessAge",()=>S.jessAge,v=>{ S.jessAge=num(v); retireChanged(); }],
   ["pSave",()=>S.pSave,v=>S.pSave=num(v),true],
@@ -1020,6 +1054,8 @@ const simple = [
   ["ldStart",()=>ldStartAge(),v=>{ const a=num(v); S.lostDecade.start = a===hhRet() ? null : a; lostDecadeUI(); }],
   ["bsS",()=>S.badStart.sMean,v=>{S.badStart.sMean=num(v); badStartUI();}],
   ["bsB",()=>S.badStart.bMean,v=>{S.badStart.bMean=num(v); badStartUI();}],
+  ["rbYears",()=>S.badStart.rbYears,v=>{S.badStart.rbYears=num(v); badStartUI();}],
+  ["rbS",()=>S.badStart.rbMean,v=>{S.badStart.rbMean=num(v); badStartUI();}],
   ["sims",()=>S.market.sims,v=>S.market.sims=num(v)],
   ["target",()=>S.market.target,v=>S.market.target=num(v)],
   ["pClaim",()=>S.ss.pClaim,v=>S.ss.pClaim=num(v)],
@@ -1040,7 +1076,7 @@ const simple = [
 ];
 function fillSimple(){
   $("stOn").checked = !!S.stress.on; stressUI();
-  $("bsOn").checked = !!S.badStart.on; badStartUI();
+  $("bsOn").checked = !!S.badStart.on; $("rbOn").checked = !!S.badStart.rebound; badStartUI();
   $("ldOn").checked = !!S.lostDecade.on; lostDecadeUI();
   $("gOn").checked = !!S.guard.on; $("gRaiseOn").checked = !!S.guard.raiseOn;
   $("rInfl").checked = S.rental.infl!==false;
@@ -1057,7 +1093,9 @@ function fillSimple(){
 function bindSimple(){
   $("stOn").addEventListener("change",e=>{ S.stress.on=e.target.checked; stressUI(); changed(); });
   $("bsOn").addEventListener("change",e=>{ S.badStart.on=e.target.checked; badStartUI(); changed(); });
+  $("rbOn").addEventListener("change",e=>{ S.badStart.rebound=e.target.checked; badStartUI(); changed(); });
   $("ldOn").addEventListener("change",e=>{ S.lostDecade.on=e.target.checked; lostDecadeUI(); changed(); });
+  $("cfOn").addEventListener("change",e=>{ cashCfg().on=e.target.checked; cashFirstUI(); changed(); });
   // Only one guardrail at a time: checking one unchecks the other
   $("gOn").addEventListener("change",e=>{ S.guard.on=e.target.checked; if(S.guard.on){ S.guard.raiseOn=false; $("gRaiseOn").checked=false; } changed(); });
   $("gRaiseOn").addEventListener("change",e=>{ S.guard.raiseOn=e.target.checked; if(S.guard.raiseOn){ S.guard.on=false; $("gOn").checked=false; } changed(); });
@@ -1136,12 +1174,20 @@ function homeUI(){
 // Stagflation fields show only when the test is on
 // Ages covered by the bad-start test
 function badStartAges(){ const B=S.badStart, a=hhRet(); return [a, a+Math.max(1,+B.years||1)-1]; }
+function reboundText(){
+  const r=reboundAges(); if(!r) return "After that, markets are random again, with no extra bounce back.";
+  const [a,b]=r, n=b-a+1, m=+S.badStart.rbMean||0, tot=(Math.pow(1+m/100,n)-1)*100;
+  return `<b>Bounce back at ${a===b?`age ${a}`:`ages ${a}–${b}`}:</b> stocks average ${m}% a year (about ${tot>=0?"+":""}${tot.toFixed(0)}% in all), with the usual yearly swings, so a few runs still fall. Then markets are random as usual. A bounce back isn't guaranteed in real life, so compare with it off too.`;
+}
+// Ages covered by the bounce-back after the bad years, or null when it's off
+function reboundAges(){ const B=S.badStart; if(!B.on || !B.rebound) return null; const b=badStartAges()[1]; return [b+1, b+Math.max(1,+B.rbYears||1)]; }
 function badStartUI(){
   const B=S.badStart; document.querySelectorAll(".bsopt").forEach(el=>el.style.display=B.on?"":"none");
+  document.querySelectorAll(".rbopt").forEach(el=>el.style.display=B.on&&B.rebound?"":"none");
   if(!B.on) return;
-  const [a,b]=badStartAges(), n=b-a+1, f=v=>(v>=0?"+":"")+v.toFixed(0)+"%";
-  const sTot=(Math.pow(1+(+B.sMean||0)/100,n)-1)*100;
-  $("bsNote").innerHTML=`Ages ${a}–${b}, starting the year you retire: stocks average ${+B.sMean}% a year and bonds ${+B.bMean}% (before inflation), so stocks end the stretch about <b>${f(sTot)}</b> on average. Yearly swings stay the same, so some runs are worse. This is the riskiest time for a bad market: you're selling while prices are low. For reference, US stocks lost about 2% a year from 2000 to 2004.`;
+  const [a,b]=badStartAges(), n=b-a+1, L=Math.min(47.5,Math.abs(+B.sMean||0));
+  const sTot=(Math.pow(1-L/100,n)-1)*100;
+  $("bsNote").innerHTML=`Ages ${a}–${b}, starting the year you retire: <b>stocks fall every year in every run</b>, by a random amount from 0% to ${+(2*L).toFixed(1)}% (${+L.toFixed(1)}% on average, before inflation). Over the ${n} year${n===1?"":"s"} that's about <b>${sTot.toFixed(0)}%</b> on average. Bonds are random around ${+B.bMean}%. ${reboundText()} For reference, US stocks fell about 38% from 2000 to 2002, and about 37% in 2008.`;
 }
 // Lost decade: actual yearly returns 2000–2009, before inflation (S&P 500 with dividends, US bond index, 3-month T-bills)
 const LOST_DECADE = {
@@ -1589,12 +1635,15 @@ function simulateTax(rows, R, sims, spendMult, keepPaths){
   const B = keepPaths ? new Float64Array(sims*n) : null, b=[0,0,0,0], o={};
   for(let s=0;s<sims;s++){
     b[0]=start[0]; b[1]=start[1]; b[2]=start[2]; b[3]=start[3]; let failed=false;
+    const t=b[0]+b[1]+b[2]+b[3]; let cash=R.wd?t*R.wd.share.c:0, bonds=R.wd?t*R.wd.share.b:0;
     for(let y=0;y<n;y++){
       if(!failed){
+        const t0=R.wd ? b[0]+b[1]+b[2]+b[3] : 0;
         b[0]+=rows[y].contrib;
         taxStep(K, y, b, need[y], conv, o);
         if(o.short>0){ failed=true; failAges.push(rows[y].age); b[0]=b[1]=b[2]=b[3]=0; }
-        else { const g=1+R[s*n+y]; b[0]*=g; b[1]*=g; b[2]*=g; b[3]*=g; alive[y]++; }
+        else { let g; if(R.wd){ g=wdGrow(R, s*n+y, y, cash, bonds, t0, b[0]+b[1]+b[2]+b[3]); cash=wCash; bonds=wBonds; } else g=1+R[s*n+y];
+          b[0]*=g; b[1]*=g; b[2]*=g; b[3]*=g; alive[y]++; }
       }
       if(B) B[y*sims+s]=b[0]+b[1]+b[2]+b[3];
     }
@@ -1617,32 +1666,108 @@ function ensureZ(sims, n){
   }
   Zkey=key;
 }
+/* ---------------- Withdraw by the Withdrawal plan ---------------- */
+function cashCfg(){ return S.cashFirst || (S.cashFirst={on:false}); }
+// How your holdings split into stocks, bonds and cash (falls back to the investment mix if none are listed)
+function heldByKind(){
+  const k={Stocks:0,Bonds:0,Cash:0}; (S.holdings||[]).forEach(h=>{ k[gKind(h.group)]+=(+h.amt||0); });
+  let t=k.Stocks+k.Bonds+k.Cash;
+  if(!(t>0)){ k.Stocks=+S.alloc.stocks||0; k.Bonds=+S.alloc.bonds||0; k.Cash=+S.alloc.cash||0; t=k.Stocks+k.Bonds+k.Cash||1; }
+  return {s:k.Stocks/t, b:k.Bonds/t, c:k.Cash/t, listed:(S.holdings||[]).some(h=>+h.amt>0)};
+}
+// One Withdrawal plan column as shares from stocks, bonds and cash
+function wdMix(col){
+  const R=(S.wd.rules||{})[col]||{}, k={Stocks:0,Bonds:0,Cash:0};
+  HOLD_GROUPS.forEach(g=>{ k[gKind(g)]+=Math.max(0,+R[g]||0); });
+  const t=k.Stocks+k.Bonds+k.Cash;
+  return t>0 ? {s:k.Stocks/t, b:k.Bonds/t, c:k.Cash/t} : null;  // null = take evenly
+}
+let cfWithout=null, cfNoRefill=null;  // success taking evenly from the same holdings, and with the plan but no refill
+function cashFirstUI(){
+  const box=document.querySelector(".cfbox"); if(!box) return;
+  const C=cashCfg(); $("cfOn").checked=!!C.on;
+  document.querySelectorAll(".cfopt").forEach(el=>el.style.display=C.on?"":"none");
+  if(!C.on) return;
+  const H=heldByKind(), tot=totalBalance(), f=v=>(v*100).toFixed(v<0.1?1:0)+"%", yrs=+S.wd.years||0;
+  const col=(k,t)=>{ const m=wdMix(k); return `${t}: `+(m?[["cash",m.c],["bonds",m.b],["stocks",m.s]].filter(x=>x[1]>0.0005).map(x=>`${Math.round(x[1]*100)}% ${x[0]}`).join(", "):"evenly"); };
+  let h=`Each retirement year, how stocks did the year before picks the column of <b>Withdraw Plan 2</b> (Year By Year page):<br>`+
+    `${col("down","<b>Down</b> 10% or more")}<br>${col("flat","<b>Flat</b>")}<br>${col("up","<b>Up</b> more than 10%")}<br>`+
+    (yrs>0?`In up years, cash and bonds are also topped back up to ${yrs} year${yrs===1?"":"s"} of withdrawals by selling stocks. `:"")+
+    `If one runs out, the others cover it. Starting split ${H.listed?"from your holdings":"from your investment mix"}: <b>${fmt$(H.c*tot)}</b> cash, <b>${fmt$(H.b*tot)}</b> bonds, <b>${fmt$(H.s*tot)}</b> stocks. All stock groups earn the same stock return. Your account order for taxes doesn't change.`;
+  if(cfWithout!=null && lastResult) h+=`<br><b style="color:var(--text-2)">Success with Plan 2: ${f(lastResult.res.success)}.</b> Same holdings, taken evenly from all three: ${f(cfWithout)}.`+
+    (cfNoRefill!=null?` Plan 2 without the up-year refill: ${f(cfNoRefill)}.`:"");
+  $("cfNote").innerHTML=h;
+}
+
+// Share of a standard bell curve below z
+function normCdf(z){ const t=1/(1+0.2316419*Math.abs(z)), q=0.3989423*Math.exp(-z*z/2)*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274)))); return z>0?1-q:q; }
 function portfolioReturns(sims,n){
   const m=S.market, tot=(S.alloc.stocks+S.alloc.bonds+S.alloc.cash)||1;
   const ws=S.alloc.stocks/tot, wb=S.alloc.bonds/tot, wc=S.alloc.cash/tot;
   const rho=Math.max(-1,Math.min(1,m.rho)), k=Math.sqrt(1-rho*rho), fee=m.fee/100;
   const R=new Float64Array(sims*n);
   // Per-year inputs: normal years use the market settings; stagflation years use the stress settings
-  const T=S.stress, P=inflPath(n), mu=[];
+  const T=S.stress, P=inflPath(n), mu=[], down=[];  // down[y] = average fall in a bad-start year, else 0
   for(let y=0;y<n;y++){ const age=S.currentAge+y, on=T.on && age>=+T.start && age<+T.start+(+T.years);
     const r=on?[+T.sMean/100,+T.bMean/100,+T.cMean/100]:[m.sMean/100,m.bMean/100,m.cMean/100];
     // Bad start: replaces the stock and bond averages (inflation and cash are unchanged)
     const BS=S.badStart, [ba,bb]=badStartAges();
-    if(BS && BS.on && age>=ba && age<=bb){ r[0]=+BS.sMean/100; r[1]=+BS.bMean/100; }
+    const bad = BS && BS.on && age>=ba && age<=bb;
+    if(bad) r[1]=+BS.bMean/100;
+    const rb2=reboundAges(); if(rb2 && age>=rb2[0] && age<=rb2[1]) r[0]=+BS.rbMean/100;
+    down.push(bad ? Math.min(0.475, Math.abs(+BS.sMean||0)/100) : 0);
     mu.push(r); }
   // Lost decade: which history year (0–9) each plan year replays, or -1
   const LD=S.lostDecade, ldA=ldStartAge(), ld=[];
   for(let y=0;y<n;y++){ const k=S.currentAge+y-ldA; ld.push(LD && LD.on && k>=0 && k<10 ? k : -1); }
+  // Withdrawal plan: keep separate returns for stocks, bonds and cash, and how stocks did before inflation
+  let W=null;
+  if(cashCfg().on){
+    const H=heldByKind();
+    W=R.wd={s:new Float64Array(sims*n), b:new Float64Array(sims*n), c:new Float64Array(sims*n), sn:new Float64Array(sims*n), n,
+      share:H, mix:{down:wdMix("down"), flat:wdMix("flat"), up:wdMix("up")}, years:+S.wd.years||0, plan:true, refill:true};
+  }
   for(let j=0;j<sims*n;j++){
     const y=j%n, z1=Z[j*3], z2=Z[j*3+1], z3=Z[j*3+2];
-    if(ld[y]>=0){ const k=ld[y], D=LOST_DECADE; R[j]=(1+ws*D.s[k]/100+wb*D.b[k]/100+wc*D.c[k]/100-fee)/(1+P[y])-1; continue; }
+    if(ld[y]>=0){ const k=ld[y], D=LOST_DECADE; R[j]=(1+ws*D.s[k]/100+wb*D.b[k]/100+wc*D.c[k]/100-fee)/(1+P[y])-1;
+      if(W){ const q=1+P[y]; W.s[j]=(1+D.s[k]/100-fee)/q-1; W.b[j]=(1+D.b[k]/100-fee)/q-1; W.c[j]=(1+D.c[k]/100-fee)/q-1; W.sn[j]=D.s[k]/100; } continue; }
     // Returns are entered before inflation; convert to after-inflation for today's-dollar math
-    const rs=Math.max(-0.95, mu[y][0] + m.sSd/100*z1);
+    // Bad-start years: a fall between 0 and twice the average (the same random draw, so runs stay comparable)
+    const rs = down[y] ? -2*down[y]*normCdf(-z1) : Math.max(-0.95, mu[y][0] + m.sSd/100*z1);
     const rb=Math.max(-0.95, mu[y][1] + m.bSd/100*(rho*z1+k*z2));
     const rc=Math.max(-0.95, mu[y][2] + m.cSd/100*z3);
     R[j]=(1+ws*rs+wb*rb+wc*rc-fee)/(1+P[y])-1;
+    if(W){ const q=1+P[y]; W.s[j]=(1+rs-fee)/q-1; W.b[j]=(1+rb-fee)/q-1; W.c[j]=(1+rc-fee)/q-1; W.sn[j]=rs; }
   }
   return R;
+}
+// One year on one path with separate cash, bonds and stocks. cash, bonds = dollars at the start of the year;
+// t0 = savings before this year's flows, t1 = after them. Returns the overall growth factor and leaves the
+// new amounts in wCash and wBonds.
+let wCash=0, wBonds=0;
+function wdGrow(R, j, y, cash, bonds, t0, t1){
+  const W=R.wd; let c=cash, b=bonds, s=Math.max(0, t0-cash-bonds);
+  const out=t0-t1, prev=y>0 ? W.sn[j-1] : 0;  // how stocks did the year before
+  const col=prev<=-0.10 ? "down" : prev>0.10 ? "up" : "flat";
+  if(out>0){
+    const m=W.plan ? W.mix[col] : null;
+    let left=out;
+    if(m){ const tc=Math.min(c, out*m.c), tb=Math.min(b, out*m.b), ts=Math.min(s, out*m.s); c-=tc; b-=tb; s-=ts; left=out-tc-tb-ts; }
+    const rest=c+b+s;
+    if(left>1e-9 && rest>0){ const k=Math.max(0, 1-left/rest); c*=k; b*=k; s*=k; }
+    // Up year: sell extra stocks to bring cash and bonds back to the target years of withdrawals
+    if(W.plan && W.refill && col==="up" && W.years>0){
+      const move=Math.min(s, Math.max(0, W.years*out-c-b));
+      if(move>0){ const d=W.mix.down, share=d && d.c+d.b>0 ? d.c/(d.c+d.b) : 0.5; s-=move; c+=move*share; b+=move*(1-share); }
+    }
+  } else if(out<0){  // new money keeps the current mix
+    const tot=c+b+s, add=-out;
+    if(tot>0){ const k=1+add/tot; c*=k; b*=k; s*=k; } else { c=add*W.share.c; b=add*W.share.b; s=add*W.share.s; }
+  }
+  const tot=c+b+s;
+  if(!(t1>0) || !(tot>0)){ wCash=0; wBonds=0; return 1; }
+  const k=t1/tot; wCash=c*k*(1+W.c[j]); wBonds=b*k*(1+W.b[j]);
+  return (wCash + wBonds + s*k*(1+W.s[j]))/t1;
 }
 // Runs all paths. netScale scales retirement spending only (for the solver).
 function simulate(rows, R, sims, spendMult, keepPaths){
@@ -1653,12 +1778,13 @@ function simulate(rows, R, sims, spendMult, keepPaths){
   let ok=0; const failAges=[]; const alive=new Float64Array(n);
   const B = keepPaths ? new Float64Array(sims*n) : null;
   for(let s=0;s<sims;s++){
-    let bal=start, failed=false;
+    let bal=start, failed=false, cash=R.wd?start*R.wd.share.c:0, bonds=R.wd?start*R.wd.share.b:0;
     for(let y=0;y<n;y++){
       if(!failed){
+        const t0=bal;
         bal -= net[y];
         if(bal<0){ failed=true; failAges.push(rows[y].age); bal=0; }
-        else { bal *= (1+R[s*n+y]); alive[y]++; }
+        else { if(R.wd){ bal *= wdGrow(R, s*n+y, y, cash, bonds, t0, bal); cash=wCash; bonds=wBonds; } else bal *= (1+R[s*n+y]); alive[y]++; }
       }
       if(B) B[y*sims+s]=bal;
     }
@@ -1689,7 +1815,13 @@ function run(){
   else for(let i=0;i<(fast?10:16);i++){ const mid=(lo+hi)/2; if(simulate(rows,R,ss,mid,false).success>=target) lo=mid; else hi=mid; }
   const base = guardMult() ? simulate((r=>(applyTax(r),r))(schedule(true)),R,sims,1,false) : res;
   lastResult={rows,res,base,bands,sims,safeMult:lo};
+  cfWithout=null; cfNoRefill=null;
+  if(R.wd){
+    R.wd.plan=false; cfWithout=simulate(rows,R,sims,1,false).success; R.wd.plan=true;
+    if(R.wd.years>0){ R.wd.refill=false; cfNoRefill=simulate(rows,R,sims,1,false).success; R.wd.refill=true; }
+  }
   render(lastResult);
+  cashFirstUI();
 }
 
 /* ---------------- Rendering ---------------- */
@@ -1699,7 +1831,7 @@ function render({rows,res,base,bands,sims,safeMult}){
   const [col,label] = pct>=tgt ? ["var(--good)","At or above your "+tgt+"% target"] : pct>=tgt-15 ? ["var(--warn)","Below your "+tgt+"% target"] : ["var(--bad)","Well below your "+tgt+"% target"];
   $("statusLine").innerHTML = `<i class="dot" style="background:${col}"></i><span>${label}</span>`;
   $("navPct").innerHTML = `<span class="np"><i class="dot" style="background:${col}"></i><span>${pct>=99.95?"100":pct.toFixed(pct<10?1:0)}%</span></span><small>Monte Carlo<br>success</small>`;
-  $("heroText").textContent = `In ${Math.round(pct*sims/100).toLocaleString()} of ${sims.toLocaleString()} simulated market histories, the money lasted through age ${S.endAge}.` + (taxMode()===2 ? " Taxes are worked out by account (Standard order)." : taxMode()===3 ? ` Taxes are worked out by account (Fill the ${brkRate(S.tax.fill)}% bracket order).` : "") + (taxMode()>1 && S.tax.rothPlan ? " Includes the Roth conversions." : "") + (S.guard.on ? ` "Can cut" spending is lowered ${S.guard.cut}%.` : S.guard.raiseOn ? ` "Can cut" spending is raised ${S.guard.raise}%.` : "") + (S.lostDecade.on ? ` Includes a lost decade at ages ${ldStartAge()}–${ldStartAge()+9}.` : "") + (S.badStart.on ? ` Includes bad markets at ages ${badStartAges().join("–")}.` : "") + (S.stress.on ? ` Includes a stagflation period at ages ${S.stress.start}–${+S.stress.start+(+S.stress.years)-1}.` : "");
+  $("heroText").textContent = `In ${Math.round(pct*sims/100).toLocaleString()} of ${sims.toLocaleString()} simulated market histories, the money lasted through age ${S.endAge}.` + (taxMode()===2 ? " Taxes are worked out by account (Standard order)." : taxMode()===3 ? ` Taxes are worked out by account (Fill the ${brkRate(S.tax.fill)}% bracket order).` : "") + (taxMode()>1 && S.tax.rothPlan ? " Includes the Roth conversions." : "") + (S.guard.on ? ` "Can cut" spending is lowered ${S.guard.cut}%.` : S.guard.raiseOn ? ` "Can cut" spending is raised ${S.guard.raise}%.` : "") + (cfWithout!=null ? ` Withdrawals follow Withdraw Plan 2.` : "") + (S.lostDecade.on ? ` Includes a lost decade at ages ${ldStartAge()}–${ldStartAge()+9}.` : "") + (S.badStart.on ? ` Includes bad markets at ages ${badStartAges().join("–")}${reboundAges()?`, then a bounce back at ${reboundAges().join("–")}`:""}.` : "") + (S.stress.on ? ` Includes a stagflation period at ages ${S.stress.start}–${+S.stress.start+(+S.stress.years)-1}.` : "");
   const firstRet = rows.find(r=>r.age>=hhRet()) || rows[0];
   const sortedFail=res.failAges.slice().sort((a,b)=>a-b);
   $("heroSub").textContent = res.failAges.length ? `When it ran out, the typical age was ${Math.round(percentile(sortedFail,.5))}. The earliest 10% of failures happened by age ${Math.round(percentile(sortedFail,.1))}.` : "None of the simulations ran out of money.";
@@ -2107,7 +2239,7 @@ function guardRender(rows,res,base,firstRet){
   const G=S.guard, gm=guardMult(), fl=firstRet.flex||0, on=gm!==0;
   const word = G.on ? "cut" : "raise", pc = G.on ? G.cut : G.raise;
   $("gNote").innerHTML = `Your "Can cut" lines come to <b>${fmt$(fl)}</b> a year at ${firstRet.age} (including tax), about ${firstRet.spend?Math.round(fl/(firstRet.spend-firstRet.flexAdj)*100):0}% of spending. ` +
-    `Check one box to lower or raise them in every retirement year. The Spending column in the Year-by-year table, the Withdrawal plan and the Monte Carlo all use the adjusted amount. Only one box can be checked at a time.`;
+    `Check one box to lower or raise them in every retirement year. The Spending column in the Year-by-year table, the withdraw plans and the Monte Carlo all use the adjusted amount. Only one box can be checked at a time.`;
   // Which box to use, based on the plan's success rate without any guardrail
   const bp=base.success*100;
   const dot=c=>`<i class="dot" style="background:${c};display:inline-block;margin-right:6px;vertical-align:middle"></i>`;
@@ -2145,12 +2277,49 @@ function wdRender(){
   h+=`<tr class="tot"><td>Total</td>${WD_COLS.map(([k])=>`<td class="num" id="wd-tot-${k}"></td>`).join("")}</tr></tbody>`;
   $("wdTbl").innerHTML=h;
   $("wdTbl").querySelectorAll("input").forEach(i=>i.addEventListener("input",()=>{ W.rules[i.dataset.k][i.dataset.g]=num(i.value); changed(false); wdAmounts(need); }));
+  $("wdTbl").querySelectorAll("input").forEach(i=>i.addEventListener("change",()=>{ if(!cashCfg().on) return;
+    setTimeout(()=>{ const a=document.activeElement, k=a&&a.dataset?a.dataset.k:null, g=k?a.dataset.g:null; run();
+      if(k){ const el=$("wdTbl").querySelector(`input[data-k="${CSS.escape(k)}"][data-g="${CSS.escape(g)}"]`); if(el) el.focus(); } },0); }));
   wdAmounts(need);
   // How long today's cash and bonds would cover this withdrawal in a down market
   const safe=wdHave();
   $("wdCover").innerHTML = need>0 ? `Your ${fmt$(safe)} in cash and bonds would cover about <b>${(safe/need).toFixed(1)} years</b> of this withdrawal without selling stocks. Many plans aim for 2–3 years.` : "";
 }
 let wdF=1;
+// Withdraw Plan 1: take this year's money from the groups above their target
+function wd1Render(){
+  const rows=lastRows; if(!rows || !$("wd1Tbl")) return;
+  const age=+S.wd.age, row=rows.find(r=>r.age===age), need=row?Math.max(0,row.net):0;
+  const ai=$("wd1Age"); if(document.activeElement!==ai) ai.value=S.wd.age;
+  const cum=inflCum(rows.length), y=age-S.currentAge, f=row?cum[Math.max(0,Math.min(y,rows.length))]:1;
+  const money=v=>fmt$(v)+(f>1.0005?` <span class="nom" style="font-weight:400;color:var(--muted)">(${fmt$(v*f)})</span>`:"");
+  $("wd1Need").innerHTML = !row ? `Age ${age} is outside the plan (${S.currentAge}–${S.endAge}).`
+    : age<hhRet() ? `At ${age} you're still working, so savings are added that year instead of withdrawn.`
+    : need<=0 ? `At ${age} your income covers spending, so nothing comes out of savings.`
+    : `At ${age} you take <b>${money(need)}</b> from savings.`;
+  const have={}; (S.holdings||[]).forEach(h=>have[h.group]=(have[h.group]||0)+(+h.amt||0));
+  const G=HOLD_GROUPS, T=targets(), total=G.reduce((t,g)=>t+(have[g]||0),0), sumT=G.reduce((t,g)=>t+(+T[g]||0),0);
+  const take={}; G.forEach(g=>take[g]=0);
+  const w=row && age>=hhRet() ? Math.min(need,total) : 0;
+  if(w>0){
+    const ex={}; G.forEach(g=>ex[g]=Math.max(0,(have[g]||0)-(+T[g]||0)/100*(total-w)));
+    const E=G.reduce((t,g)=>t+ex[g],0), first=Math.min(w,E);
+    if(E>0) G.forEach(g=>take[g]=first*ex[g]/E);
+    const left=w-first, rest=total-first;  // only if the targets add up to more than 100%
+    if(left>0.5 && rest>0) G.forEach(g=>take[g]+=left*((have[g]||0)-take[g])/rest);
+  }
+  const used=G.filter(g=>take[g]>=0.5).sort((a,b)=>take[b]-take[a]), parts=used.map(g=>`${money(take[g])} from ${gN(g)}`);
+  $("wd1Do").innerHTML = !(total>0) ? (w>0 || need>0 ? "List your holdings on the Your Money page to see what to take." : "")
+    : parts.length ? (parts.length>1 ? "Take:"+parts.map(x=>`<div style="padding-left:10px">${x}</div>`).join("") : "Take "+parts[0]) : "";
+  const pc=v=>v.toFixed(1)+"%";
+  let h=`<thead><tr><th>Group</th><th class="num">You have</th><th class="num">Now</th><th class="num">Target</th><th class="num">Take</th><th class="num">After</th></tr></thead><tbody>`;
+  G.forEach(g=>{ const v=have[g]||0, after=total-w;
+    h+=`<tr><td><span class="sw" style="background:${GROUP_COLORS[g]}"></span> ${gN(g)}</td><td class="num">${fmt$(v)}</td><td class="num">${total>0?pc(v/total*100):"–"}</td><td class="num">${+T[g]||0}%</td><td class="num">${take[g]>=0.5?`<b>${fmt$(take[g])}</b>`:"–"}</td><td class="num">${after>0?pc((v-take[g])/after*100):"–"}</td></tr>`; });
+  h+=`<tr class="tot"><td>Total</td><td class="num">${fmt$(total)}</td><td class="num"></td><td class="num">${sumT}%</td><td class="num">${w>0?fmt$(w):"–"}</td><td class="num"></td></tr></tbody>`;
+  $("wd1Tbl").innerHTML=h;
+  $("wd1Warn").innerHTML = (Math.abs(sumT-100)>0.01 ? `<div class="warnbox">Your targets add up to ${sumT}%. Change them to add up to 100%.</div>` : "") +
+    (total>0 && need>total ? `<div class="warnbox">This withdrawal is more than your listed holdings.</div>` : "");
+}
 // Today's dollars, with that year's dollars in parentheses when they differ
 const wd$ = v => fmt$(v) + (wdF>1.0005 ? ` <span class="nom">(${fmt$(v*wdF)})</span>` : "");
 function wdAmounts(need){
@@ -2202,7 +2371,7 @@ function taxTip(r){
   return L.join("\n");
 }
 function yearTable(rows,bands,res,sims){
-  lastRows=rows; wdRender();
+  lastRows=rows; wdRender(); wd1Render();
   let h=`<thead><tr><th>${S.spouse?"You":"Age"}</th><th class="spopt">Spouse</th><th>Phase</th><th class="num">Spending${S.guard.on?` <small>(${S.guard.cut}% cut)</small>`:S.guard.raiseOn?` <small>(${S.guard.raise}% raise)</small>`:""}</th><th class="num">Tax<small>${taxMode()===1?`Flat ${+S.taxPct}%`:taxMode()===2?"Standard order":`Fill the ${brkRate(S.tax.fill)}% bracket order`}</small></th><th class="num">Soc. Sec.</th><th class="num">Savings added</th><th class="num">Other inc.</th><th class="num">From savings</th></tr></thead><tbody>`;
   rows.forEach((r,i)=>{ const b=bands[i];
     h+=`<tr><td>${r.age}</td><td class="spopt">${r.jAge}</td><td>${esc(r.phase)}</td><td class="num">${fmt$(r.before)}</td><td class="num"${(r.tax||0)>0.5?` title="${esc(taxTip(r))}" style="cursor:help"`:""}>${fmt$(r.tax||0)}</td><td class="num">${fmt$(r.pSS+r.jSS)}</td><td class="num">${fmt$(r.contrib)}</td><td class="num">${fmt$(r.rent+r.other+r.pay+r.lump)}</td><td class="num">${fmt$(Math.max(0,r.net))}</td></tr>`; });
@@ -2308,8 +2477,10 @@ function init(){
   // Accounts / By account type tabs
   const setTab=pie=>{ $("tabList").setAttribute("aria-selected",!pie); $("tabPie").setAttribute("aria-selected",pie);
     $("moneyList").style.display=pie?"none":""; $("moneyPie").style.display=pie?"":"none"; };
-  const setYearTab=wd=>{ $("tabYear").setAttribute("aria-selected",!wd); $("tabWd").setAttribute("aria-selected",wd); $("yearView").style.display=wd?"none":""; $("wdView").style.display=wd?"":"none"; };
-  $("tabYear").onclick=()=>setYearTab(false); $("tabWd").onclick=()=>setYearTab(true);
+  const yearTabs={tabYear:"yearView",tabWd1:"wd1View",tabWd:"wdView"};
+  const setYearTab=id=>{ for(const [t,v] of Object.entries(yearTabs)){ $(t).setAttribute("aria-selected",t===id); $(v).style.display=t===id?"":"none"; }
+    if(id==="tabWd1"){ wd1Render(); } if(id==="tabWd"){ $("wdAge").value=S.wd.age; wdRender(); } };
+  for(const t of Object.keys(yearTabs)) $(t).onclick=()=>setYearTab(t);
   $("tabList").onclick=()=>setTab(false); $("tabPie").onclick=()=>setTab(true);
   const holdTabs={tabHoldList:"holdList",tabHoldPie:"holdPie"};
   const setHoldTab=id=>{ for(const [t,p] of Object.entries(holdTabs)){ $(t).setAttribute("aria-selected",t===id); $(p).style.display=t===id?"":"none"; } };
